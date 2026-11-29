@@ -1,5 +1,5 @@
 {
-  "name": "living-ascii-portrait",
+  "name": "her",
   "version": "1.0.0",
   "description": "A living ASCII portrait that assembles itself, follows your cursor and ripples like water.",
   "bin": { "living-ascii-portrait": "bin/cli.js" },

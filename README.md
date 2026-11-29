@@ -9,7 +9,7 @@ A portrait drawn in glyphs that assembles itself, follows your cursor and ripple
 Needs [Node.js 18+](https://nodejs.org). Works on Windows, macOS and Linux:
 
 ```
-npx github:kirawins17/living-ascii-portrait
+npx github:kirawins17/Her
 ```
 
 It starts a tiny local server and opens your browser. If the browser doesn't open, copy the printed `http://127.0.0.1:…` link. Stop it with `Ctrl+C`.
@@ -19,8 +19,8 @@ It starts a tiny local server and opens your browser. If the browser doesn't ope
 ### Without Node
 
 ```
-git clone https://github.com/kirawins17/living-ascii-portrait
-cd living-ascii-portrait
+git clone https://github.com/kirawins17/Her
+cd Her
 python3 -m http.server 8000     # Windows: py -m http.server 8000
 ```
 
