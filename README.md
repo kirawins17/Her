@@ -14,7 +14,6 @@ npx github:kirawins17/Her
 
 It starts a tiny local server and opens your browser. If the browser doesn't open, copy the printed `http://127.0.0.1:…` link. Stop it with `Ctrl+C`.
 
-> While the repo is private, only GitHub accounts with access can run it (git must be signed in to GitHub).
 
 ### Without Node
 
