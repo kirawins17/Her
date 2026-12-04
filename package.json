@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "A living ASCII portrait that assembles itself, follows your cursor and ripples like water.",
   "bin": { "living-ascii-portrait": "bin/cli.js" },
-  "files": ["bin", "index.html", "app.js", "assets"],
+  "files": ["bin", "index.html", "app.js", "secret.js", "assets"],
   "engines": { "node": ">=18" },
   "scripts": { "start": "node bin/cli.js" },
   "license": "UNLICENSED",
