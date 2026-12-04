@@ -38,6 +38,12 @@ Then open http://localhost:8000.
 
 Calmer motion when the system's "reduce motion" setting is on. Pauses when the tab is hidden. No network calls and no tracking.
 
+## The secret
+
+There's a field in the top-right corner that asks for a secret key. If you know the date, something appears for her. Move over it to find her again.
+
+The key is stored only as a SHA-256 hash, so it isn't sitting in the code as plain text. That only keeps it from casual readers; it isn't real security.
+
 ## How it works
 
 - `tools/build_assets.py` runs once on the source photo (which is not in this repo). It removes the wall, equalises the tones, and writes `assets/portrait.png` (luminance and mask) and `assets/depth.png` (red: a soft head-shaped depth map; green/blue: a hair mask and how far each strand is from the crown).
@@ -49,4 +55,5 @@ Calmer motion when the system's "reduce motion" setting is on. Pauses when the t
   - hair sway: layered wind waves, still at the scalp and growing toward the tips;
   - blinks with real timing (after Trutoiu et al., 2011): a fast close, a short hold and a slower open, at irregular gaps, sometimes doubled, and sometimes set off by a big glance. An upper lid of skin sweeps down with a lash line at its edge;
   - a breathing shimmer.
+- `secret.js` checks the key and draws a heart of "I love you" in many languages on a 2D canvas over her face: the outline traces in first, then it fills. A soft mask (radial stamps along the cursor path, like the scratch reveal on my portfolio) cuts a window so her face shows through, and heals shut when the cursor rests.
 - `bin/cli.js` is a zero-dependency static server plus a browser opener.

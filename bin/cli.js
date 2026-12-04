@@ -7,7 +7,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 
 const root = path.join(__dirname, "..");
-const files = { "/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
+const files = { "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/secret.js": "secret.js",
   "/assets/portrait.png": "assets/portrait.png", "/assets/depth.png": "assets/depth.png" };
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".png": "image/png" };
 

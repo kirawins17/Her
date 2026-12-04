@@ -7,15 +7,32 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
-  #fps { position: fixed; top: 10px; right: 12px; font: 12px ui-monospace, Menlo, Consolas, monospace;
+  #fps { position: fixed; top: 44px; right: 12px; font: 12px ui-monospace, Menlo, Consolas, monospace;
          color: #8a8a8a; display: none; user-select: none; }
   #fallback { color: #aaa; font: 14px ui-monospace, Menlo, Consolas, monospace; padding: 24px; display: none; }
+  #love { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #key { position: fixed; top: 12px; right: 14px; display: flex; align-items: center; gap: 8px;
+         font: 11px ui-monospace, Menlo, Consolas, monospace; color: #5a5a5a; letter-spacing: .08em; transition: opacity .6s, transform .6s; z-index: 2; }
+  #key input { width: 150px; background: transparent; border: 0; border-bottom: 1px solid #2a2a2a; color: #bbb;
+         font: inherit; letter-spacing: .04em; padding: 3px 2px; outline: none; transition: border-color .3s, color .3s; }
+  #key input:focus { border-color: #888; color: #eee; } #key:focus-within { color: #999; }
+  #key.bad { animation: shake .38s; } #key.bad input { border-color: #a33; }
+  #key.ok input { border-color: #e33; color: #f55; }
+  #key.gone { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+  #lock { position: fixed; top: 12px; right: 14px; font: 11px ui-monospace, Menlo, Consolas, monospace; color: #444;
+         background: none; border: 0; cursor: pointer; letter-spacing: .08em; display: none; z-index: 2; }
+  #lock:hover { color: #e33; }
+  @keyframes shake { 20%,60% { transform: translateX(-5px) } 40%,80% { transform: translateX(5px) } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="love"></canvas>
+<label id="key">secret key <input id="keyIn" type="text" autocomplete="off" spellcheck="false" aria-label="secret key"></label>
+<button id="lock" title="hide it again">♥ lock</button>
 <div id="fps"></div>
 <div id="fallback">This portrait needs WebGL. Try a current Chrome, Edge, Firefox or Safari.</div>
 <script src="app.js"></script>
+<script src="secret.js"></script>
 </body>
 </html>

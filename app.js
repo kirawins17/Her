@@ -296,7 +296,10 @@ void main(){
   let img, frames = 0, fpsT = performance.now();
   let forceBlink = null;
   const lastTarget = [0, 0]; let lastBlinkJump = 0;
-  window.__portrait = { fps: 0, addRipple: (x, y, s) => addRipple(x, y, s ?? 1), setMouse: (x, y) => { mouse = [x, y]; lastMove = now(); }, blink: () => { nextBlink = now(); }, blinkAt: (v) => { forceBlink = v; } };
+  window.__portrait = { fps: 0, addRipple: (x, y, s) => addRipple(x, y, s ?? 1), setMouse: (x, y) => { mouse = [x, y]; lastMove = now(); }, blink: () => { nextBlink = now(); }, blinkAt: (v) => { forceBlink = v; },
+    // face centre and portrait height in CSS px, for overlays
+    layout: () => ({ x: (frame[0] + ((FACE[0] - CROP.x0) / (CROP.x1 - CROP.x0)) * frame[2]) / dpr,
+                     y: (frame[1] + ((FACE[1] - CROP.y0) / (CROP.y1 - CROP.y0)) * frame[3]) / dpr, h: frame[3] / dpr }) };
 
   function tick() {
     if (document.hidden) return;
