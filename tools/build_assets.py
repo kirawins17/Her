@@ -43,5 +43,21 @@ head = np.sqrt(np.clip(1 - e, 0, 1))
 nose = np.exp(-(((xx - fx) / (0.03 * W)) ** 2 + ((yy - 0.59 * H) / (0.06 * H)) ** 2)) * 0.25
 d = np.clip(0.35 * m + 0.6 * head + nose, 0, 1) * m
 d = nd.gaussian_filter(d, 6)
-Image.fromarray((d * 255).astype(np.uint8)).save("assets/depth.png", optimize=True)
+# --- hair: dark, unsaturated, inside the subject, outside the face/neck and the pink top.
+#     G = hair weight, B = hair weight x "tip" factor (strands move more the further they are from the crown)
+f01 = im / 255
+mx, mn = f01.max(2), f01.min(2); sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-3), 0)
+pink = (f01[..., 0] > 0.45) & (f01[..., 2] > 0.25) & (f01[..., 1] < 0.35) & (sat > 0.45)
+ny, nx = yy / H, xx / W
+face = (((nx - 0.535) / 0.115) ** 2 + ((ny - 0.56) / 0.27) ** 2) < 1
+neck = (np.abs(nx - 0.52) < 0.07) & (ny > 0.75)
+hair = (mx < 0.42) & ~pink & (m > 0.5) & ~face & ~neck
+hair = nd.binary_closing(nd.binary_opening(hair, iterations=1), iterations=3)
+lab, n = nd.label(hair); sz = nd.sum(hair, lab, range(1, n + 1))
+hair = np.isin(lab, 1 + np.where(sz > 400)[0])
+hb = nd.gaussian_filter(hair.astype(np.float32), 3)
+tip = np.clip((ny - 0.18) / 0.6, 0, 1) ** 1.2
+rgb = np.stack([d, hb, hb * tip], -1)
+Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB").save("assets/depth.png", optimize=True)
+print("hair %.1f%%" % (hair.mean() * 100))
 print("portrait", W, H, "fg %.1f%%" % (fg.mean() * 100))

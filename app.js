@@ -22,7 +22,7 @@
   const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
   const FS = `
 precision highp float;
-uniform sampler2D uImg, uDepth, uAtlas;
+uniform sampler2D uImg, uDepth, uAtlas, uField;   // uDepth: R depth, G hair, B hair x tip
 uniform vec2 uRes, uCell, uImgSize;
 uniform vec4 uCrop;          // x0,y0,x1,y1 in image uv
 uniform vec4 uFrame;         // portrait rect on screen in px: x, y, w, h (y from top)
@@ -33,6 +33,7 @@ uniform vec2 uEyeR;
 uniform vec4 uRip[${MAX_RIPPLES}]; // x, y (px, top-left origin), start time, strength
 uniform float uMotion;       // 1 normal, ~0.35 reduced motion
 uniform float uShimmer;
+uniform float uFieldMax;     // px that a full-scale field value represents
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }
@@ -73,15 +74,42 @@ void main(){
   float appear = smoothstep(h * 0.8, h * 0.8 + 0.2, uLoad);
   vec2 scatter = (hash2(cell + 3.7) - 0.5) * vec2(uFrame.z, uFrame.w) * 0.9 * pow(1.0 - appear, 2.0);
 
-  vec2 uv = toImg(cc + disp + scatter);
+  // ---- cursor field: a spring-mass grid (JS) pushes the glyphs away from the cursor; they spring back
+  vec4 fld = texture2D(uField, cc / uRes);
+  vec2 push = (fld.xy * 2.0 - 1.0) * uFieldMax;
+  float stir = fld.z;                                  // how hard this spot is being shoved right now
+  vec2 hair0 = texture2D(uDepth, toImg(cc)).gb;       // hair weight / tip at rest
+  push *= 1.0 + 1.6 * hair0.x;                         // hair is lighter: it gets flung further
+
+  vec2 uv = toImg(cc - push + disp + scatter);
+
+  // ---- hair: layered wind sway, growing from the crown to the tips (still at the scalp)
+  float tip = hair0.y;
+  float t = uTime * uShimmer;
+  vec2 sway = vec2(
+      sin(t * 0.9 + uv.y * 7.0) * 0.55 + sin(t * 1.7 + uv.y * 19.0 + 1.3) * 0.3 + sin(t * 3.1 + uv.y * 41.0 + cell.x * 0.07) * 0.15,
+      sin(t * 1.2 + uv.x * 11.0) * 0.25);
+  uv -= sway * vec2(0.010, 0.004) * tip * uMotion;
 
   // ---- gaze: 2.5D parallax from the depth map (near parts move more)
   float dep = texture2D(uDepth, uv).r;
   uv -= uGaze * vec2(0.020, 0.012) * dep;
-  // iris shift inside the eye regions, and the blink lid
+  // iris shift inside the eye regions
   float e = max(eyeW(uv, uEyes.xy), eyeW(uv, uEyes.zw));
   uv -= uGaze * vec2(0.0085, 0.006) * e;
-  uv.y -= uEyeR.y * 1.6 * uBlink * e;
+
+  // ---- blink: an upper lid sweeps down each eye, filled with skin from just above it, lashes at its edge
+  float lash = 0.0;
+  for (int k = 0; k < 2; k++){
+    vec2 c = k == 0 ? uEyes.xy : uEyes.zw;
+    vec2 d = (uv - c) / (uEyeR * vec2(1.25, 1.15));
+    float inEye = step(length(d), 1.0);
+    float lid = -1.0 + 2.1 * uBlink;                    // lid edge, in eye-space y
+    if (uBlink > 0.01 && inEye > 0.5){
+      if (d.y < lid) uv = vec2(uv.x, c.y - uEyeR.y * 2.0 + (d.y + 1.0) * uEyeR.y * 0.25);
+      lash = max(lash, (1.0 - smoothstep(0.0, 0.28, abs(d.y - lid))) * smoothstep(0.0, 0.15, uBlink));
+    }
+  }
 
   vec4 px = texture2D(uImg, uv);
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
@@ -90,11 +118,15 @@ void main(){
   lum = max(lum, 0.07 * mask);                                   // hair keeps a faint texture
   lum *= 0.9 + 0.1 * sin(uTime * 1.1 + cell.y * 0.21 + h * 6.28) * uMotion * uShimmer;   // breathing shimmer
   lum = clamp(lum + crest * 0.6 * mask, 0.0, 1.0);
+  lum *= 1.0 - 0.85 * lash;
 
   // load-in sparkle: noise glyphs before a cell settles
   float noiseGlyph = step(0.985, hash(cell + floor(uTime * 12.0))) * (1.0 - appear) * step(0.001, uLoad) * step(uLoad, 0.999);
 
   float g = floor(clamp(lum, 0.0, 0.999) * uGlyphs);
+  // glyphs being shoved tumble through neighbouring characters
+  float tumble = step(1.0 - stir * 0.9, hash(cell + floor(uTime * 20.0) * 0.37));
+  g = clamp(g + tumble * (floor(hash(cell * 1.3 + floor(uTime * 20.0)) * 5.0) - 2.0), 0.0, uGlyphs - 1.0);
   float glyph = texture2D(uAtlas, vec2((g + inCell.x) / uGlyphs, inCell.y)).r;
   float bright = glyph * (0.55 + 0.95 * lum) * mask * appear;
   float ng = texture2D(uAtlas, vec2((uGlyphs - 1.0 + inCell.x) / uGlyphs, inCell.y)).r * noiseGlyph * 0.5;
@@ -120,7 +152,7 @@ void main(){
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
   for (const n of ["uImg", "uDepth", "uAtlas", "uRes", "uCell", "uImgSize", "uCrop", "uFrame", "uTime", "uLoad",
-    "uBlink", "uGlyphs", "uGaze", "uEyes", "uEyeR", "uRip", "uMotion", "uShimmer"]) U[n] = gl.getUniformLocation(prog, n);
+    "uBlink", "uGlyphs", "uGaze", "uEyes", "uEyeR", "uRip", "uMotion", "uShimmer", "uField", "uFieldMax"]) U[n] = gl.getUniformLocation(prog, n);
 
   function texture(unit, source, filter) {
     const t = gl.createTexture();
@@ -177,7 +209,65 @@ void main(){
   let start = performance.now(), paused = 0, hiddenAt = 0;
   const now = () => (performance.now() - start - paused) / 1000;
   let loadStart = 0, skip = false;
-  let nextBlink = 2.5, blinkT = -1;
+  // Blink timing after Trutoiu et al. (2011): fast close, short closed hold, slower opening, irregular gaps.
+  let nextBlink = 2.2, blinkT = -1, blinkDouble = false;
+  const CLOSE = 0.075, HOLD = 0.035, OPEN = 0.17;
+  function blinkCurve(b) {
+    if (b < CLOSE) { const x = b / CLOSE; return x * x; }
+    if (b < CLOSE + HOLD) return 1;
+    const x = Math.min(1, (b - CLOSE - HOLD) / OPEN); return 1 - (1 - Math.pow(1 - x, 3));
+  }
+  const gap = () => 1.8 + Math.min(7, -Math.log(1 - Math.random()) * 2.6);   // exponential-ish, 2-9 s
+
+  // ---- cursor spring field: a coarse grid of springs; the cursor shoves nodes, springs pull them home
+  const GW = 96, GH = 60, FIELD_MAX = 60;
+  const fx = new Float32Array(GW * GH), fy = new Float32Array(GW * GH), vx = new Float32Array(GW * GH), vy = new Float32Array(GW * GH), stir = new Float32Array(GW * GH);
+  const fieldBytes = new Uint8Array(GW * GH * 4);
+  let fieldTex, prevMouse = null, lastStep = 0;
+  function stepField(dt) {
+    const sx = W / GW, sy = H / GH;                     // device px per node
+    const R = 110 * dpr, R2 = R * R;
+    let mx = 0, my = 0, mvx = 0, mvy = 0, act = false;
+    if (mouse && prevMouse) {
+      mx = mouse[0] * dpr; my = mouse[1] * dpr;
+      mvx = (mouse[0] - prevMouse[0]) * dpr / Math.max(dt, 1 / 240); mvy = (mouse[1] - prevMouse[1]) * dpr / Math.max(dt, 1 / 240);
+      act = Math.hypot(mvx, mvy) > 1;
+    }
+    prevMouse = mouse ? [mouse[0], mouse[1]] : null;
+    const speed = Math.min(Math.hypot(mvx, mvy), 4000 * dpr);
+    const k = 70, damp = 9;                             // spring stiffness, damping (per second)
+    const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+    for (let s = 0; s < n; s++) for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const id = j * GW + i;
+      if (act && s === 0) {
+        const px = (i + 0.5) * sx + fx[id], py = (j + 0.5) * sy + fy[id];
+        const dx = px - mx, dy = py - my, d2 = dx * dx + dy * dy;
+        if (d2 < R2) {
+          const d = Math.sqrt(d2) + 1e-3, f = Math.pow(1 - d / R, 2);
+          // impulse: radial shove (stronger the faster the cursor) + a wake that drags glyphs along the stroke
+          const shove = (120 * dpr + speed * 0.35) * f * Math.min(1, dt * 60);
+          vx[id] += (dx / d) * shove + mvx * f * 0.08;
+          vy[id] += (dy / d) * shove + mvy * f * 0.08;
+          stir[id] = Math.min(1, stir[id] + f * (0.25 + speed / (1500 * dpr)));
+        }
+      }
+      vx[id] += (-k * fx[id] - damp * vx[id]) * h; vy[id] += (-k * fy[id] - damp * vy[id]) * h;
+      fx[id] += vx[id] * h; fy[id] += vy[id] * h;
+    }
+    const lim = FIELD_MAX * dpr, decay = Math.exp(-dt * 3.5);
+    for (let id = 0; id < GW * GH; id++) {
+      if (fx[id] > lim) fx[id] = lim; else if (fx[id] < -lim) fx[id] = -lim;
+      if (fy[id] > lim) fy[id] = lim; else if (fy[id] < -lim) fy[id] = -lim;
+      stir[id] *= decay;
+      const o = id * 4;
+      fieldBytes[o] = Math.round(127.5 + 127.5 * fx[id] / lim);
+      fieldBytes[o + 1] = Math.round(127.5 + 127.5 * fy[id] / lim);
+      fieldBytes[o + 2] = Math.round(255 * stir[id]);
+      fieldBytes[o + 3] = 255;
+    }
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
+  }
 
   addEventListener("pointermove", (e) => {
     mouse = [e.clientX, e.clientY]; lastMove = now();
@@ -204,7 +294,9 @@ void main(){
   });
 
   let img, frames = 0, fpsT = performance.now();
-  window.__portrait = { fps: 0, addRipple: (x, y, s) => addRipple(x, y, s ?? 1), setMouse: (x, y) => { mouse = [x, y]; lastMove = now(); } };
+  let forceBlink = null;
+  const lastTarget = [0, 0]; let lastBlinkJump = 0;
+  window.__portrait = { fps: 0, addRipple: (x, y, s) => addRipple(x, y, s ?? 1), setMouse: (x, y) => { mouse = [x, y]; lastMove = now(); }, blink: () => { nextBlink = now(); }, blinkAt: (v) => { forceBlink = v; } };
 
   function tick() {
     if (document.hidden) return;
@@ -224,10 +316,21 @@ void main(){
     const k = (mouse && t - lastMove < 5) ? 0.08 : 0.025;
     gaze[0] += (tx * (reduced ? 0.5 : 1) - gaze[0]) * k;
     gaze[1] += (ty * (reduced ? 0.5 : 1) - gaze[1]) * k;
-    // blink: ~every 3-6 s, 0.16 s long
-    if (!STILL && t > nextBlink && blinkT < 0) blinkT = t;
+    // blink: asymmetric lid curve, random gaps, sometimes a double blink; also blink after a big gaze jump
+    if (!STILL && t > nextBlink && blinkT < 0) { blinkT = t; }
     let blink = 0;
-    if (blinkT >= 0) { const b = (t - blinkT) / 0.16; blink = b < 1 ? Math.sin(b * Math.PI) : 0; if (b >= 1) { blinkT = -1; nextBlink = t + 3 + Math.random() * 3; } }
+    if (blinkT >= 0) {
+      const b = t - blinkT; blink = blinkCurve(b);
+      if (b > CLOSE + HOLD + OPEN) {
+        blinkT = -1;
+        if (!blinkDouble && Math.random() < 0.15) { blinkDouble = true; nextBlink = t + 0.12; }
+        else { blinkDouble = false; nextBlink = t + gap(); }
+      }
+    }
+    const jump = Math.hypot(tx - lastTarget[0], ty - lastTarget[1]); lastTarget[0] = tx; lastTarget[1] = ty;
+    if (!STILL && jump > 0.35 && blinkT < 0 && t - lastBlinkJump > 2 && Math.random() < 0.5) { nextBlink = t; lastBlinkJump = t; }
+    const dt = Math.min(0.05, Math.max(0.001, t - lastStep)); lastStep = t;
+    if (!reduced) stepField(dt);
 
     gl.uniform2f(U.uRes, W, H);
     gl.uniform2f(U.uCell, cell[0], cell[1]);
@@ -236,7 +339,7 @@ void main(){
     gl.uniform4f(U.uFrame, frame[0], frame[1], frame[2], frame[3]);
     gl.uniform1f(U.uTime, t);
     gl.uniform1f(U.uLoad, L);
-    gl.uniform1f(U.uBlink, blink);
+    gl.uniform1f(U.uBlink, forceBlink ?? blink);
     gl.uniform1f(U.uGlyphs, RAMP.length);
     gl.uniform2f(U.uGaze, gaze[0], gaze[1]);
     gl.uniform4f(U.uEyes, EYES[0][0], EYES[0][1], EYES[1][0], EYES[1][1]);
@@ -244,6 +347,7 @@ void main(){
     gl.uniform4fv(U.uRip, ripples);
     gl.uniform1f(U.uMotion, reduced ? 0.35 : 1);
     gl.uniform1f(U.uShimmer, STILL ? 0 : 1);
+    gl.uniform1f(U.uFieldMax, FIELD_MAX * dpr);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     frames++;
@@ -260,7 +364,11 @@ void main(){
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.uniform1i(U.uImg, 0); gl.uniform1i(U.uDepth, 1); gl.uniform1i(U.uAtlas, 2);
+    gl.uniform1i(U.uImg, 0); gl.uniform1i(U.uDepth, 1); gl.uniform1i(U.uAtlas, 2); gl.uniform1i(U.uField, 3);
+    gl.activeTexture(gl.TEXTURE3); fieldTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+    fieldBytes.fill(127); for (let i = 3; i < fieldBytes.length; i += 4) { fieldBytes[i] = 255; } for (let i = 2; i < fieldBytes.length; i += 4) fieldBytes[i] = 0;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
     resize();
     loadStart = now();
     requestAnimationFrame(tick);
